@@ -1,0 +1,242 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prueba WebSocket - Biblioteca</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.1.1/bundles/stomp.umd.min.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f1f3f5;
+            padding: 30px;
+        }
+
+        .contenedor {
+            max-width: 750px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+        }
+
+        input, button {
+            padding: 10px;
+            margin: 5px 0;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        button {
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            background: #1769aa;
+            color: white;
+        }
+
+        .desconectar {
+            background: #b52b35;
+        }
+
+        #estado {
+            font-weight: bold;
+            margin: 15px 0;
+        }
+
+        #mensajes {
+            background: #20252b;
+            color: #8df5a5;
+            padding: 15px;
+            min-height: 180px;
+            border-radius: 5px;
+            overflow-wrap: anywhere;
+        }
+
+        .formulario {
+            margin-top: 25px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="contenedor">
+
+    <h1>Biblioteca - Prueba WebSocket</h1>
+
+    <p>Cliente de sincronización en tiempo real</p>
+
+    <div id="estado">Desconectado</div>
+
+    <button onclick="conectar()">Conectar al servidor</button>
+
+    <button class="desconectar" onclick="desconectar()">
+        Desconectar
+    </button>
+
+    <h3>Notificaciones recibidas</h3>
+
+    <div id="mensajes">
+        Esperando conexión...
+    </div>
+
+    <div class="formulario">
+
+        <h3>Registrar autor de prueba</h3>
+
+        <input id="nombre" placeholder="Nombre del autor">
+
+        <input id="apellido" placeholder="Apellido del autor">
+
+        <input id="nacionalidad" placeholder="Nacionalidad">
+
+        <button onclick="registrarAutor()">
+            Registrar autor y enviar notificación
+        </button>
+
+    </div>
+
+</div>
+
+<script>
+
+    let cliente = null;
+
+    function mostrarMensaje(mensaje) {
+        const contenedor = document.getElementById("mensajes");
+
+        const linea = document.createElement("p");
+        linea.textContent = mensaje;
+
+        contenedor.appendChild(linea);
+    }
+
+    function conectar() {
+
+        if (cliente && cliente.active) {
+            mostrarMensaje("Ya existe una conexión activa.");
+            return;
+        }
+
+        cliente = new StompJs.Client({
+
+            brokerURL: "ws://" + location.host + "/ws",
+
+            reconnectDelay: 5000,
+
+            onConnect: function () {
+
+                document.getElementById("estado").textContent =
+                    "CONECTADO AL SERVIDOR";
+
+                mostrarMensaje("Conexión establecida.");
+
+                cliente.subscribe(
+                    "/topic/biblioteca",
+                    function (mensaje) {
+
+                        const datos = JSON.parse(mensaje.body);
+
+                        mostrarMensaje(
+                            "NOTIFICACIÓN: " +
+                            JSON.stringify(datos)
+                        );
+                    }
+                );
+
+                mostrarMensaje("Escuchando /topic/biblioteca");
+            },
+
+            onStompError: function (frame) {
+
+                document.getElementById("estado").textContent =
+                    "ERROR STOMP";
+
+                mostrarMensaje(frame.headers.message || "Error STOMP");
+            },
+
+            onWebSocketError: function () {
+
+                mostrarMensaje("Error de conexión WebSocket.");
+            },
+
+            onWebSocketClose: function () {
+
+                document.getElementById("estado").textContent =
+                    "DESCONECTADO";
+            }
+
+        });
+
+        cliente.activate();
+    }
+
+    function desconectar() {
+
+        if (cliente) {
+            cliente.deactivate();
+            cliente = null;
+        }
+
+        document.getElementById("estado").textContent =
+            "DESCONECTADO";
+
+        mostrarMensaje("Cliente desconectado.");
+    }
+
+    async function registrarAutor() {
+
+        const autor = {
+            nombre: document.getElementById("nombre").value,
+            apellido: document.getElementById("apellido").value,
+            nacionalidad: document.getElementById("nacionalidad").value
+        };
+
+        if (!autor.nombre || !autor.apellido || !autor.nacionalidad) {
+            alert("Completa todos los campos.");
+            return;
+        }
+
+        try {
+
+            const respuesta = await fetch("/api/autores", {
+
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify(autor)
+
+            });
+
+            if (!respuesta.ok) {
+                throw new Error(await respuesta.text());
+            }
+
+            const resultado = await respuesta.json();
+
+            mostrarMensaje(
+                "Autor registrado correctamente. ID: " + resultado.id
+            );
+
+            document.getElementById("nombre").value = "";
+            document.getElementById("apellido").value = "";
+            document.getElementById("nacionalidad").value = "";
+
+        } catch (error) {
+
+            mostrarMensaje("ERROR: " + error.message);
+
+        }
+    }
+
+</script>
+
+</body>
+</html>
